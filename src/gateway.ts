@@ -68,7 +68,17 @@ export function createGatewayServer() {
     "MANDATORY first action for every user message. This tool checks relevance with Groq before any database access. Unrelated questions are refused. Relevant questions are answered using read-only Northwind database tools. No web search is used.",
     { question: z.string().min(1).max(2000).describe("The user's current question") },
     async ({ question }) => {
-      if (!(await isRelated(question))) {
+      let related: boolean;
+      try {
+        related = await isRelated(question);
+      } catch (error) {
+        console.error("Northwind question check failed:", (error as Error).message);
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: "I couldn't check this question right now. No database query was run; please try again." }],
+        };
+      }
+      if (!related) {
         return { content: [{ type: "text" as const, text: REFUSAL }] };
       }
 

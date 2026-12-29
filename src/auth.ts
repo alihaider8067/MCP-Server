@@ -5,11 +5,11 @@ import express from "express";
 import { query } from "./tools.js";
 
 const secret = process.env.AUTH_SECRET ?? "";
-if (secret.length < 32) throw new Error("AUTH_SECRET kam az kam 32 characters ka ho");
+if (secret.length < 32) throw new Error("AUTH_SECRET must be at least 32 characters");
 const key = createHash("sha256").update(secret).digest();
 const now = () => Math.floor(Date.now() / 1000);
 
-// Sab kuch encrypted token mein hai, is liye server restart par bhi chalta hai
+// Everything is stored in the encrypted token, so it still works after a server restart
 function seal(type: string, data: object, seconds: number): string {
   const iv = randomBytes(12);
   const c = createCipheriv("aes-256-gcm", key, iv);
@@ -35,7 +35,7 @@ const page = (request: string, target: string, error = "") => `<!doctype html>
 <title>Northwind Login</title>
 <body style="font-family:sans-serif;max-width:320px;margin:10vh auto;padding:0 16px">
 <h2>Northwind Login</h2>
-<p>Login ke baad aap <b>${esc(target)}</b> par wapas jayenge. Agar yeh aap ka AI client nahi, to login na karein.</p>
+<p>After login you will be sent back to <b>${esc(target)}</b>. If this is not your AI client, do not log in.</p>
 <p style="color:#c00">${esc(error)}</p>
 <form method="post" action="/login">
 <input type="hidden" name="request" value="${esc(request)}">
@@ -45,7 +45,7 @@ const page = (request: string, target: string, error = "") => `<!doctype html>
 </form>`;
 const targetOf = (uri: string) => { const u = new URL(uri); return u.host || u.protocol; };
 
-const used = new Set<string>(); // authorization code sirf ek dafa
+const used = new Set<string>(); // each authorization code can be used only once
 
 const session = (clientId: string, user: string, refresh: string) => ({
   access_token: seal("access", { clientId, user }, 3600),
@@ -81,7 +81,7 @@ export const provider: OAuthServerProvider = {
     if (!data || data.clientId !== client.client_id || used.has(data.jti) ||
         (redirectUri && redirectUri !== data.redirectUri)) throw new InvalidGrantError("Invalid code");
     used.add(data.jti);
-    // 8 ghante baad dobara login
+    // log in again after 8 hours
     const refresh = seal("refresh", { clientId: client.client_id, user: data.user }, 8 * 3600);
     return session(client.client_id, data.user, refresh);
   },
@@ -102,15 +102,15 @@ export const loginRouter = express.Router();
 loginRouter.post("/login", express.urlencoded({ extended: false }), async (req, res) => {
   const { request = "", username = "", password = "" } = req.body ?? {};
   const r = open("request", String(request));
-  if (!r) { res.status(400).send("Login expire ho gaya. AI client se dobara Connect karein."); return; }
+  if (!r) { res.status(400).send("Login expired. Connect again from your AI client."); return; }
   const ip = req.ip ?? "";
   let a = attempts.get(ip);
   if (!a || a.until < now()) attempts.set(ip, (a = { count: 0, until: now() + 900 }));
-  if (++a.count > 10) { res.status(429).send("Bahut zyada koshishein. 15 minute baad try karein."); return; }
+  if (++a.count > 10) { res.status(429).send("Too many attempts. Try again in 15 minutes."); return; }
   try {
     const [row] = await query("SELECT check_login($1, $2) AS ok", [String(username), String(password)]);
     if (!row.ok) {
-      res.status(401).send(page(String(request), targetOf(r.redirectUri), "Ghalat username ya password"));
+      res.status(401).send(page(String(request), targetOf(r.redirectUri), "Wrong username or password"));
       return;
     }
   } catch (e) {

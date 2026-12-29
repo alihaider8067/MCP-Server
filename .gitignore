@@ -1,13 +1,6 @@
-.env
-node_modules/
-
-cd C:\assessment\mcp\northwind-mcp-ts
-@'
 node_modules/
 dist/
 .env
 .env.*
-src-backup/
-northwind-remote-oauth/
 *.zip
-'@ | Set-Content .gitignore
+*.rar

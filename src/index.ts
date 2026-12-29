@@ -1,15 +1,32 @@
+import "./env.js";
+import express from "express";
+import { mcpAuthRouter, getOAuthProtectedResourceMetadataUrl } from "@modelcontextprotocol/sdk/server/auth/router.js";
+import { requireBearerAuth } from "@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { provider, loginRouter } from "./auth.js";
+import { createServer } from "./tools.js";
 
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { createServer, query } from "./tools.js";
+const port = Number(process.env.PORT) || 3000;
+const base = new URL(process.env.BASE_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${port}`);
+const mcpUrl = new URL("/mcp", base);
 
-const { DATABASE_URL, MCP_USER, MCP_PASSWORD } = process.env;
-if (!DATABASE_URL || !MCP_USER || !MCP_PASSWORD) {
-  console.error("Login failed: credentials required");
-  process.exit(1);
-}
-const [login] = await query("SELECT check_login($1, $2) AS ok", [MCP_USER, MCP_PASSWORD]);
-if (!login.ok) {
-  console.error("Login failed: wrong username or password");
-  process.exit(1);
-}
-await createServer().connect(new StdioServerTransport());
+const app = express();
+app.set("trust proxy", 1);
+app.use(mcpAuthRouter({ provider, issuerUrl: base, resourceServerUrl: mcpUrl }));
+app.use(loginRouter);
+
+const auth = requireBearerAuth({
+  verifier: provider,
+  resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(mcpUrl),
+});
+
+app.post("/mcp", auth, express.json(), async (req, res) => {
+  const server = createServer();
+  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+  res.on("close", () => { transport.close(); server.close(); });
+  await server.connect(transport);
+  await transport.handleRequest(req, res, req.body);
+});
+app.all("/mcp", auth, (_req, res) => { res.status(405).end(); });
+
+app.listen(port, () => console.log(`MCP server: ${mcpUrl.href}`));

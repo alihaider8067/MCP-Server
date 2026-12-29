@@ -30,6 +30,8 @@ Set `BASE_URL` to the public HTTPS URL in production. The MCP endpoint is `/mcp`
 
 ## Client guardrails
 
-The local `npm run chat` client checks every question before calling the model and does not provide web-search tools. MCP server instructions also tell compatible AI clients to check every question and never browse. However, an MCP server cannot control a connected AI client's built-in browsing or prevent it from answering from its own knowledge. Disable web search in the AI client's settings; for a hard database-only guarantee, route users through a client that enforces the question check before every model request rather than exposing MCP directly to an unrestricted AI client.
+The remote `/mcp` endpoint exposes one tool, `ask_northwind`. It checks every submitted question with the Groq guard first, refuses unrelated questions, and answers related questions using read-only Northwind tools. The answer model is not given web-search tools. The MCP instructions tell compatible clients to call `ask_northwind` before answering or using another tool.
 
-The browser chat at `/` is the guarded client for users who need that guarantee. It authenticates against the Northwind database, checks each question before the answer model runs, exposes only Northwind MCP tools, and asks for confirmation before write operations. Use this browser chat instead of connecting Claude Desktop or another unrestricted AI client directly to `/mcp`.
+An MCP server cannot control a connected AI client's built-in browsing or prevent it from answering from its own knowledge if it ignores the instructions or skips the tool. Keeping web search enabled is therefore best-effort: the gateway protects database access whenever `ask_northwind` is called, but cannot guarantee the client will call it first.
+
+The browser chat at `/` separately checks each question before the answer model runs and asks for confirmation before write operations. The remote MCP gateway is read-only; use the browser chat or local guarded client for database changes.

@@ -5,7 +5,7 @@ import { mcpAuthRouter, getOAuthProtectedResourceMetadataUrl } from "@modelconte
 import { requireBearerAuth } from "@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { provider, loginRouter } from "./auth.js";
-import { createServer } from "./tools.js";
+import { createGatewayServer } from "./gateway.js";
 import guardedWeb from "./web.js";
 
 const port = Number(process.env.PORT) || 3000;
@@ -23,7 +23,7 @@ const auth = requireBearerAuth({
   resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(mcpUrl),
 });
 
-const sessions = new Map<string, { server: ReturnType<typeof createServer>; transport: StreamableHTTPServerTransport }>();
+const sessions = new Map<string, { server: ReturnType<typeof createGatewayServer>; transport: StreamableHTTPServerTransport }>();
 
 app.post("/mcp", auth, express.json(), async (req, res) => {
   const sessionId = req.header("mcp-session-id");
@@ -34,7 +34,7 @@ app.post("/mcp", auth, express.json(), async (req, res) => {
     return;
   }
 
-  const server = createServer();
+  const server = createGatewayServer();
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: randomUUID });
   await server.connect(transport);
   await transport.handleRequest(req, res, req.body);

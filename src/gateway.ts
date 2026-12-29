@@ -4,6 +4,7 @@ import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { isRelated } from "./check.js";
+import { chatCompletion } from "./llm.js";
 import { createServer } from "./tools.js";
 
 const REFUSAL = "I can only answer questions about the Northwind database.";
@@ -65,7 +66,7 @@ export function createGatewayServer() {
 
   server.tool(
     "ask_northwind",
-    "MANDATORY first action for every user message. This tool checks relevance with Groq before any database access. Unrelated questions are refused. Relevant questions are answered using read-only Northwind database tools. No web search is used.",
+    "MANDATORY first action for every user message. This tool checks relevance with the configured LLM before any database access. Unrelated questions are refused. Relevant questions are answered using read-only Northwind database tools. No web search is used.",
     { question: z.string().min(1).max(2000).describe("The user's current question") },
     async ({ question }) => {
       let related: boolean;
@@ -95,21 +96,12 @@ export function createGatewayServer() {
       let usedDatabase = false;
 
       for (let step = 0; step < 6; step++) {
-        const response = await fetch(`${process.env.LLM_BASE_URL}/chat/completions`, {
-          method: "POST",
-          signal: AbortSignal.timeout(60_000),
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${process.env.LLM_API_KEY}`,
-          },
-          body: JSON.stringify({
-            model: process.env.LLM_MODEL,
-            temperature: 0,
-            messages,
-            tools: databaseTools,
-          }),
+        const response = await chatCompletion({
+          temperature: 0,
+          messages,
+          tools: databaseTools,
         });
-        if (!response.ok) throw new Error(`Groq HTTP ${response.status}: ${await response.text()}`);
+        if (!response.ok) throw new Error(`LLM request failed with HTTP ${response.status}`);
         const data = await response.json() as {
           choices?: Array<{ message?: { content?: string | null; tool_calls?: ToolCall[] } }>;
         };

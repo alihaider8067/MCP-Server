@@ -4,6 +4,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import express, { type Request } from "express";
 import { isRelated } from "./check.js";
+import { chatCompletion } from "./llm.js";
 import { createServer, query } from "./tools.js";
 
 const REFUSAL = "I can only answer questions about the Northwind database.";
@@ -240,21 +241,12 @@ const availableTools = (await mcpClient.listTools()).tools
 
 async function continueChat(session: ChatSession): Promise<Record<string, unknown>> {
   for (let step = 0; step < 6; step++) {
-    const response = await fetch(`${process.env.LLM_BASE_URL}/chat/completions`, {
-      method: "POST",
-      signal: AbortSignal.timeout(60_000),
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${process.env.LLM_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: process.env.LLM_MODEL,
-        temperature: 0,
-        messages: session.messages,
-        tools: availableTools,
-      }),
+    const response = await chatCompletion({
+      temperature: 0,
+      messages: session.messages,
+      tools: availableTools,
     });
-    if (!response.ok) throw new Error(`Groq HTTP ${response.status}: ${await response.text()}`);
+    if (!response.ok) throw new Error(`LLM request failed with HTTP ${response.status}`);
     const data = await response.json() as {
       choices?: Array<{ message?: { content?: string | null; tool_calls?: ToolCall[] } }>;
     };

@@ -1,6 +1,5 @@
 import "./env.js";
-
-const { LLM_BASE_URL, LLM_API_KEY, LLM_MODEL } = process.env;
+import { chatCompletion } from "./llm.js";
 
 const SYSTEM_PROMPT = `You are a strict guardrail for the Northwind database.
 It contains customers, orders, order details, products, suppliers, employees,
@@ -36,28 +35,17 @@ Examples:
 Use earlier messages only to understand short follow-ups.`;
 
 export async function isRelated(question: string, history: string[] = []): Promise<boolean> {
-  const send = () => fetch(`${LLM_BASE_URL}/chat/completions`, {
-      method: "POST",
-      signal: AbortSignal.timeout(10_000),
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${LLM_API_KEY}` },
-      body: JSON.stringify({
-        model: LLM_MODEL,
-        temperature: 0,
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: `Earlier messages:\n${history.slice(-3).join("\n") || "(none)"}\n\nCurrent message:\n${question}` },
-        ],
-      }),
-  });
+  const res = await chatCompletion({
+    temperature: 0,
+    messages: [
+      { role: "system", content: SYSTEM_PROMPT },
+      { role: "user", content: `Earlier messages:\n${history.slice(-3).join("\n") || "(none)"}\n\nCurrent message:\n${question}` },
+    ],
+  }, 10_000);
 
-  let res = await send();
-  for (let i = 0; res.status === 429 && i < 2; i++) {
-    const wait = Math.min(Number(res.headers.get("retry-after")) || 5, 10);
-    await new Promise(r => setTimeout(r, wait * 1000));
-    res = await send();
+  if (!res.ok) {
+    throw new Error(`Guard LLM request failed with HTTP ${res.status}`);
   }
-  if (!res.ok) throw new Error(`Guard LLM HTTP ${res.status}`);
-
   const data = await res.json() as {
     choices?: Array<{ message?: { content?: string | null } }>;
   };

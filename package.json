@@ -11,7 +11,8 @@
   "debug": "node --import tsx scripts/debug.mjs",
   "import": "node --import tsx scripts/import.mjs",
   "test:check": "tsx src/test-check.ts",
-  "test:gateway": "tsx src/test-gateway.ts"
+  "test:gateway": "tsx src/test-gateway.ts",
+  "test:llm": "tsx src/test-llm.ts"
 },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",

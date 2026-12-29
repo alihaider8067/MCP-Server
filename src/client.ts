@@ -5,8 +5,8 @@ import { Writable } from "node:stream";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { isRelated } from "./check.js";
+import { chatCompletion } from "./llm.js";
 
-const { LLM_BASE_URL, LLM_API_KEY, LLM_MODEL } = process.env;
 const WRITE_TOOLS = ["create_customer", "update_customer_phone", "create_order"];
 
 // Login first; the MCP server starts only after this. The password is not shown.
@@ -38,20 +38,9 @@ const tools = (await mcp.listTools()).tools
   .filter(t => t.name !== "check_question")
   .map(t => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
 
-async function llm(messages: any[], retries = 3): Promise<any> {
-  const res = await fetch(`${LLM_BASE_URL}/chat/completions`, {
-    method: "POST",
-    signal: AbortSignal.timeout(60_000),
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${LLM_API_KEY}` },
-    body: JSON.stringify({ model: LLM_MODEL, temperature: 0, messages, tools }),
-  });
-  if (res.status === 429 && retries > 0) {
-    const wait = Number(res.headers.get("retry-after")) || 7;
-    console.log(`Rate limit, ${wait}s waiting...`);
-    await new Promise(r => setTimeout(r, wait * 1000));
-    return llm(messages, retries - 1);
-  }
-  if (!res.ok) throw new Error(`LLM HTTP ${res.status}: ${await res.text()}`);
+async function llm(messages: any[]): Promise<any> {
+  const res = await chatCompletion({ temperature: 0, messages, tools });
+  if (!res.ok) throw new Error(`LLM request failed with HTTP ${res.status}`);
   const data: any = await res.json();
   return data.choices[0].message;
 }
